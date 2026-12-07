@@ -55,3 +55,11 @@ Object.assign(translations, {'Total study time by subject':'Ukupno učenje po pr
 Object.assign(translations, {'This also deletes the TODO stored in this note.':'Ovo briše i TODO upisan u toj bilješci.'});
 
 Object.assign(translations, {"Calendar": "Kalendar", "Comment": "Komentar", "Comments": "Komentari", "Add comment": "Dodaj komentar", "Edit comment": "Uredi komentar", "Date": "Datum", "e.g. Bring the project, consultation, no classes…": "npr. Ponijeti projekat, konsultacije, nema nastave…", "Delete this comment?": "Obrisati ovaj komentar?", "Comment not found.": "Komentar nije pronađen.", "Confirm comment deletion first.": "Prvo potvrdi brisanje komentara.", "Enter a date and a comment (up to 5000 characters).": "Unesi ispravan datum i komentar (do 5000 znakova)."});
+
+Object.assign(translations, {"Total for scheduled subjects": "Ukupno za predmete iz rasporeda", "Text formatting": "Formatiranje teksta", "Heading": "Naslov", "Bold": "Podebljano", "List": "Lista", "Clean spacing": "Sredi razmake", "Preview": "Pregled"});
+
+Object.assign(translations, {"Italic": "Kurziv", "Keyboard shortcuts": "Prečice na tastaturi", "Undo": "Poništi", "Redo": "Vrati promjenu", "Select, copy, cut, paste": "Označi sve, kopiraj, izreži, zalijepi"});
+
+Object.assign(translations, {"My tasks": "Moji zadaci", "Add a task…": "Upiši zadatak…", "Add": "Dodaj", "No open tasks. Add anything you want to remember.": "Nema otvorenih zadataka. Dodaj ono što želiš da zapamtiš.", "Completed tasks": "Završeni zadaci", "Enter a task up to 1000 characters.": "Unesi zadatak do 1000 znakova.", "Choose whether the task is completed.": "Označi da li je zadatak završen.", "Task not found.": "Zadatak nije pronađen."});
+
+Object.assign(translations, {"Active study intervals are split across local calendar days. Older sessions without intervals keep their original date.":"Aktivno učenje dijeli se po datumima. Starije sesije bez zapisanih intervala ostaju na početnom datumu."});

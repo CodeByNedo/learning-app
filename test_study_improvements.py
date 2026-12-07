@@ -178,3 +178,74 @@ class CalendarCommentTests(unittest.TestCase):
         comment=self.client.post('/api/calendar-comments',json={'comment_date':'2026-11-14','body':'Weekend comment'}).json['comment']
         exported=self.client.get('/api/export').json['calendar_comments']
         self.assertTrue(any(row['id']==comment['id'] and row['body']=='Weekend comment' for row in exported))
+
+
+class HomeTaskTests(unittest.TestCase):
+    setUp = ImprovementsTests.setUp
+    tearDown = ImprovementsTests.tearDown
+
+    def test_personal_tasks_persist_across_sessions_and_can_be_restored(self):
+        task=self.client.post('/api/home-tasks',json={'body':'  My personal task  '}).json['task']
+        self.assertEqual(task['body'],'My personal task')
+        self.client.post('/api/timer/start',json={'subject_id':self.subject})
+        self.client.post('/api/timer/finish',json={'todo':''})
+        saved=next(item for item in self.client.get('/api/home-tasks').json['tasks'] if item['id']==task['id'])
+        self.assertEqual(saved['completed'],0)
+        self.assertIsNone(saved['completed_at'])
+        done=self.client.patch(f"/api/home-tasks/{task['id']}",json={'completed':True}).json['task']
+        self.assertEqual(done['completed'],1)
+        self.assertIsNotNone(done['completed_at'])
+        restored=self.client.patch(f"/api/home-tasks/{task['id']}",json={'completed':False}).json['task']
+        self.assertEqual(restored['completed'],0)
+        self.assertIsNone(restored['completed_at'])
+        self.assertTrue(any(row['id']==task['id'] for row in self.client.get('/api/export').json['home_tasks']))
+
+    def test_personal_task_validation_and_separation_from_note_todo(self):
+        for body in ['', ' ', 'x'*1001, None]:
+            self.assertEqual(self.client.post('/api/home-tasks',json={'body':body}).status_code,400)
+        self.client.post(f'/api/subjects/{self.subject}/notes',json={'title':'Study task','body':'','todo':'Separate note task'})
+        task=self.client.post('/api/home-tasks',json={'body':'Global task'}).json['task']
+        self.assertEqual(self.client.patch(f"/api/home-tasks/{task['id']}",json={'completed':'true'}).status_code,400)
+        self.client.patch(f"/api/home-tasks/{task['id']}",json={'completed':True})
+        subject=next(row for row in self.client.get('/api/state').json['subjects'] if row['id']==self.subject)
+        self.assertEqual(subject['latest_todo'],'Separate note task')
+        self.assertEqual(self.client.patch('/api/home-tasks/99999999',json={'completed':True}).status_code,404)
+
+
+class SessionIntervalTests(unittest.TestCase):
+    setUp = ImprovementsTests.setUp
+    tearDown = ImprovementsTests.tearDown
+
+    def test_pauses_are_excluded_and_history_stays_one_session(self):
+        import json
+        from unittest.mock import patch
+        self.client.patch('/api/settings',json={'checkpoint_minutes':0})
+        start=1796594400
+        with patch('app.now',return_value=start):
+            self.client.post('/api/timer/start',json={'subject_id':self.subject})
+        with patch('app.now',return_value=start+1800):
+            self.client.post('/api/timer/pause',json={'timed_break':False})
+        with patch('app.now',return_value=start+5400):
+            self.client.post('/api/timer/resume',json={})
+        with patch('app.now',return_value=start+7200):
+            self.assertEqual(self.client.post('/api/timer/finish',json={}).status_code,200)
+        rows=[r for r in self.client.get('/api/state').json['sessions'] if r['subject_id']==self.subject]
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['duration_seconds'],3600)
+        segments=json.loads(rows[0]['segments_json'])
+        self.assertEqual([(r['start_at'],r['seconds']) for r in segments],[(start,1800),(start+5400,1800)])
+
+    def test_late_checkpoint_caps_interval_and_repeated_checks_do_not_duplicate(self):
+        import json
+        from unittest.mock import patch
+        self.client.patch('/api/settings',json={'checkpoint_minutes':45})
+        start=1796594400
+        with patch('app.now',return_value=start):self.client.post('/api/timer/start',json={'subject_id':self.subject})
+        with patch('app.now',return_value=start+4000):
+            self.client.get('/api/state');self.client.get('/api/state')
+            self.client.post('/api/timer/finish',json={})
+        row=next(r for r in self.client.get('/api/state').json['sessions'] if r['subject_id']==self.subject)
+        segments=json.loads(row['segments_json'])
+        self.assertEqual(len(segments),1)
+        self.assertEqual(segments[0]['seconds'],2700)
+        self.assertEqual(row['duration_seconds'],2700)

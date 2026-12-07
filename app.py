@@ -1,4 +1,6 @@
 import sqlite3
+import json
+from session_segments import register_session_segments, close_segment, saved_segments
 import re
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -169,6 +171,7 @@ def timer_state(connection):
     if state['segment_at'] is not None:
         elapsed += max(0, int(now() - state['segment_at']))
     if interval and state['segment_at'] is not None and elapsed >= state['next_checkpoint_seconds']:
+        close_segment(connection, state, state['next_checkpoint_seconds'])
         state['elapsed_seconds'] = state['next_checkpoint_seconds']
         state['segment_at'] = None
         connection.execute('UPDATE timer SET elapsed_seconds=?, segment_at=NULL, checkpoint_due=1', (state['elapsed_seconds'],))
@@ -298,6 +301,7 @@ def timer_action(action):
                 until = now() + settings['break_minutes'] * 60
             if not timed:
                 until = None
+            close_segment(connection, current, current['seconds'])
             connection.execute('UPDATE timer SET elapsed_seconds=?,segment_at=NULL,checkpoint_due=0,break_until=?,break_due=0',
                                (current['seconds'], until))
             current['elapsed_seconds'] = current['seconds']
@@ -330,8 +334,10 @@ def timer_action(action):
                                    (current['subject_id'], folder_id, title, session_note.strip(), stamp, stamp, todo, stamp if todo else None))
             if 'next_step' in data:
                 connection.execute('UPDATE subjects SET next_step=? WHERE id=?', (str(data['next_step'])[:1000], current['subject_id']))
-            connection.execute('INSERT INTO sessions(subject_id,started_at,duration_seconds) VALUES(?,?,?)',
-                               (current['subject_id'], current['started_at'], current['seconds']))
+            close_segment(connection, current, current['seconds'])
+            connection.execute('INSERT INTO sessions(subject_id,started_at,duration_seconds,segments_json) VALUES(?,?,?,?)',
+                               (current['subject_id'], current['started_at'], current['seconds'], saved_segments(connection,current)))
+            connection.execute('DELETE FROM active_segments WHERE session_started_at=?',(current['started_at'],))
             current['elapsed_seconds'] = current['seconds']
             record_timer_event(connection, current, 'finish', source)
             connection.execute('DELETE FROM timer')
@@ -356,8 +362,8 @@ def add_session():
         subject_id = data.get('subject_id')
         if not connection.execute('SELECT id FROM subjects WHERE id=? AND archived=0', (subject_id,)).fetchone():
             return jsonify(error='Subject not found.'), 404
-        connection.execute('INSERT INTO sessions(subject_id, started_at, duration_seconds) VALUES (?, ?, ?)',
-                           (subject_id, start.astimezone(timezone.utc).isoformat(), seconds))
+        connection.execute('INSERT INTO sessions(subject_id, started_at, duration_seconds,segments_json) VALUES (?, ?, ?, ?)',
+                           (subject_id, start.astimezone(timezone.utc).isoformat(), seconds,json.dumps([{'start_at':start.timestamp(),'seconds':seconds}])) )
     return jsonify(ok=True)
 
 
@@ -379,6 +385,7 @@ def save_settings():
         if minutes != current['checkpoint_minutes'] and timer:
             seconds = timer['seconds']
             target = (seconds // (minutes * 60) + 1) * minutes * 60 if minutes else None
+            close_segment(connection, timer, seconds)
             connection.execute('UPDATE timer SET elapsed_seconds=?,segment_at=?,next_checkpoint_seconds=?', (seconds, now() if timer['segment_at'] is not None else None, target))
             record_timer_event(connection, dict(timer, elapsed_seconds=seconds), 'interval_changed', 'settings')
         connection.execute('UPDATE settings SET checkpoint_minutes=?,theme=?,break_minutes=? WHERE id=1', (minutes, theme, break_minutes))
@@ -397,6 +404,8 @@ def export_data():
                            schedule_entries=[dict(r) for r in connection.execute('SELECT * FROM schedule_entries')],
                            schedule_overrides=[dict(r) for r in connection.execute('SELECT * FROM schedule_overrides')],
                            calendar_comments=[dict(r) for r in connection.execute('SELECT * FROM calendar_comments')],
+                           home_tasks=[dict(r) for r in connection.execute('SELECT * FROM home_tasks')],
+                           active_segments=[dict(r) for r in connection.execute('SELECT * FROM active_segments')],
                            practice_collections=[dict(r) for r in connection.execute('SELECT * FROM practice_collections')],
                            practice_sources=[dict(r) for r in connection.execute('SELECT id,collection_id,name,kind,pages_json,page_count,readable_pages,created_at FROM practice_sources')],
                            practice_rounds=[dict(r) for r in connection.execute('SELECT * FROM practice_rounds')],
@@ -417,7 +426,21 @@ def edit_session(session_id):
             value = request.get_json().get('duration_seconds')
             if not isinstance(value, int) or isinstance(value, bool) or value < 0 or value > 604800:
                 return jsonify(error='Enter a duration between 0 and 10080 minutes.'), 400
-            connection.execute('UPDATE sessions SET duration_seconds=? WHERE id=?', (value, session_id))
+            row = connection.execute('SELECT * FROM sessions WHERE id=?',(session_id,)).fetchone()
+            if row:
+                segments = json.loads(row['segments_json']) if row['segments_json'] else None
+                if segments is not None:
+                    remaining=value
+                    resized=[]
+                    for segment in segments:
+                        seconds=min(segment['seconds'],remaining)
+                        if seconds:resized.append({'start_at':segment['start_at'],'seconds':seconds})
+                        remaining-=seconds
+                    if remaining:
+                        if resized:resized[-1]['seconds']+=remaining
+                        else:resized=[{'start_at':datetime.fromisoformat(row['started_at']).timestamp(),'seconds':remaining}]
+                    segments=json.dumps(resized)
+                connection.execute('UPDATE sessions SET duration_seconds=?,segments_json=? WHERE id=?', (value,segments,session_id))
     return jsonify(ok=True)
 
 
@@ -628,6 +651,9 @@ from schedule_overrides import register_schedule_overrides
 register_schedule_overrides(app, db)
 from calendar_comments import register_calendar_comments
 register_calendar_comments(app, db)
+from home_tasks import register_home_tasks
+register_home_tasks(app, db)
+register_session_segments(db)
 
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=5000)
