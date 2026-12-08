@@ -4,6 +4,25 @@ A local study app for tracking time, organizing subject notes, and keeping a wee
 
 The interface defaults to Serbian (Latin), with an English option, light/dark themes, and a Windows desktop edition. No account is required. New installations start empty: add your own subjects and schedules.
 
+## Installable Windows version
+
+Download the Windows ZIP from a published GitHub Release, extract it, and run `Ajde-Setup-<version>.exe`. **Only that installer EXE is needed in the ZIP.** It contains all program files and Python. Setup adds the application and optional desktop shortcut for the current user, without requiring administrator rights. Requires Windows 10/11 x64. The Microsoft WebView2 bootstrapper is included; if the runtime is missing, internet access is needed to install it from Microsoft.
+
+Installed data is stored in `%LOCALAPPDATA%\Ajde\data`, independently of the installation folder. New users start empty. Updates and uninstallation retain that folder. Before a different application version first opens an existing database, a SQLite backup is saved under `data\backups`. Source-based development continues using `instance/`; installing does not automatically copy your development data. The installed AI configuration is `%LOCALAPPDATA%\Ajde\data\.env`.
+
+The app checks GitHub Releases once at startup and provides **Settings → Application updates** for a manual check (responses cached for 60 seconds). A banner offers a newer **published stable release** only when it has a matching `Ajde-Setup-X.Y.Z.exe` asset. Ordinary commits, tags without releases, drafts and prereleases are ignored. Checks can fail offline without blocking the app. Downloads are opened only when requested; close Ajde and run the installer yourself. Nothing installs silently in the background.
+
+### Build and control releases
+
+1. Install `requirements-build.txt` into `.venv` and install Inno Setup 6 from its official source.
+2. Set the next semantic version in `version.py` (e.g. `0.2.1`).
+3. Run `powershell -File .\build-release.ps1`. The script runs tests, obtains Microsoft's signed WebView2 bootstrapper, bundles only allowed program assets, generates version metadata and produces the installer, ZIP and SHA-256 hashes in ignored `release/`.
+4. Test the installer on Windows. Scan the final build with Defender and audit the actual installed Python dependencies with `.venv\Scripts\python.exe -m pip_audit --local`.
+5. Commit and push the tested code. Create a **draft GitHub Release** for the version and attach `Ajde-Setup-X.Y.Z.exe`, `Ajde-X.Y.Z-Windows.zip` and `SHA256SUMS.txt`.
+6. Keep it a draft until ready. Only publish it as a stable release when users should receive the update. Do not mark a test build as stable. The updater uses the public repository `CodeByNedo/learning-app`; no GitHub credentials are packaged.
+
+A clean scan is not a guarantee against malware or false positives. Current builds are unsigned: Microsoft SmartScreen can report an unknown publisher or unrecognized app. Production signing needs a trusted code-signing identity and publisher reputation; no security settings are disabled or bypassed by this project. No release is automatically published by the build script.
+
 ## Install on Windows
 
 You need Python (with pip) and Git installed.

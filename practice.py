@@ -21,7 +21,8 @@ class PracticeError(Exception):
 
 
 def ai_config():
-    local = dotenv_values(Path(__file__).parent / '.env')
+    from app_paths import environment_file
+    local = dotenv_values(environment_file())
     return (os.getenv('OPENAI_API_KEY') or local.get('OPENAI_API_KEY') or '').strip(), (
         os.getenv('OPENAI_MODEL') or local.get('OPENAI_MODEL') or 'gpt-4.1-mini').strip()
 

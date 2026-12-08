@@ -19,8 +19,10 @@ def prevent_stale_assets(response):
     return response
 
 
-DATA = Path(app.instance_path)
-DATA.mkdir(exist_ok=True)
+from app_paths import data_directory, backup_before_upgrade, mark_data_version
+DATA = data_directory()
+DATA.mkdir(parents=True, exist_ok=True)
+backup_before_upgrade(DATA)
 
 
 @contextmanager
@@ -654,6 +656,9 @@ register_calendar_comments(app, db)
 from home_tasks import register_home_tasks
 register_home_tasks(app, db)
 register_session_segments(db)
+from updates import register_updates
+register_updates(app)
+mark_data_version(DATA)
 
 if __name__ == '__main__':
     app.run(host='127.0.0.1', port=5000)

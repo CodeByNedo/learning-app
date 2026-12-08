@@ -29,6 +29,17 @@ class PROPVARIANT(ctypes.Structure):
     _fields_ = [('vt', ctypes.c_ushort), ('reserved', ctypes.c_ushort * 3), ('value', VariantValue)]
 
 
+def relaunch_command(root):
+    root = Path(root)
+    if getattr(sys, 'frozen', False):
+        return subprocess.list2cmdline([sys.executable])
+    # Use the project's stable launcher, even when the venv redirects sys.executable.
+    executable = root / '.venv' / 'Scripts' / 'pythonw.exe'
+    if not executable.is_file():
+        executable = Path(sys.executable).with_name('pythonw.exe')
+    return subprocess.list2cmdline([str(executable), str(root / 'desktop.py')])
+
+
 def configure_window(hwnd, root):
     """Set all relaunch fields before the window-level AppUserModelID."""
     shell = ctypes.WinDLL('shell32')
@@ -47,9 +58,8 @@ def configure_window(hwnd, root):
         set_value = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(PROPERTYKEY), ctypes.POINTER(PROPVARIANT))(table[6])
         commit = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(table[7])
         root = Path(root)
-        executable = Path(sys.executable).with_name('pythonw.exe')
         fields = {
-            2: subprocess.list2cmdline([str(executable), str(root / 'desktop.py')]),
+            2: relaunch_command(root),
             3: str(root / 'assets' / 'ajde.ico') + ',0',
             4: 'Ajde.',
             5: APP_ID,

@@ -11,8 +11,9 @@ from pathlib import Path
 
 
 def play_chime():
-    path = Path(__file__).parent / 'instance' / 'checkpoint.wav'
-    path.parent.mkdir(exist_ok=True)
+    from app_paths import data_directory
+    path = data_directory() / 'checkpoint.wav'
+    path.parent.mkdir(parents=True, exist_ok=True)
     samples = []
     rate = 22050
     for frequency in (660, 880):

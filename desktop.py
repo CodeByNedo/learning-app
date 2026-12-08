@@ -96,7 +96,7 @@ def monitor(ui_jobs):
                     popup_key = key
                     payload = {'subject': subject['name'], 'language': native_preferences['language'], 'kind': key[0]}
                     popup = subprocess.Popen(
-                        [sys.executable, str(ROOT / 'checkpoint_popup.py'), json.dumps(payload)],
+                        ([sys.executable, '--checkpoint-popup', json.dumps(payload)] if getattr(sys,'frozen',False) else [sys.executable, str(ROOT / 'checkpoint_popup.py'), json.dumps(payload)]),
                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',
                         creationflags=subprocess.CREATE_NO_WINDOW,
                     )
@@ -128,6 +128,11 @@ def dispatch_ui(window, jobs):
 
 def main():
     import ctypes
+    installed_mutex = None
+    if getattr(sys,'frozen',False):
+        kernel=ctypes.windll.kernel32
+        kernel.CreateMutexW.restype=ctypes.c_void_p
+        installed_mutex=kernel.CreateMutexW(None,False,'Ajde.LearningApp.Installed')
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('Ajde.LearningApp.Desktop')
     logging.basicConfig(filename=study.DATA / 'desktop.log', level=logging.INFO,
                         format='%(asctime)s %(levelname)s %(message)s')
@@ -180,6 +185,8 @@ def main():
             client.post('/api/timer/pause', json={'timed_break': False}, headers={'X-Timer-Source': 'desktop-close'})
         server.shutdown()
         lock.close()
+        if installed_mutex:
+            ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(installed_mutex))
 
 
 if __name__ == '__main__':

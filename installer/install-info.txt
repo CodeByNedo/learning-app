@@ -1,0 +1,16 @@
+Ajde. - local study tracker
+
+Installs for the current Windows user. No Python installation or account is needed.
+Requires Windows 10/11 x64. If WebView2 Runtime is missing, Setup installs
+it from Microsoft; internet access is required for that prerequisite.
+
+Personal data is stored separately at %LOCALAPPDATA%\Ajde\data.
+Updating or uninstalling the program does not erase this folder.
+Each new installation starts with an empty database.
+
+The app checks public GitHub Releases for stable published updates.
+Draft and prerelease builds are not offered. Updates require your choice to download
+and install; the app never silently installs downloaded code.
+
+This build is unsigned. Windows SmartScreen may show an unknown-publisher warning.
+An antivirus scan and checksums cannot guarantee that SmartScreen will trust it.
