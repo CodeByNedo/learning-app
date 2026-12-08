@@ -75,3 +75,9 @@ Object.assign(translations, {"After studying":"Nakon učenja", "Open tasks":"Nez
 Object.assign(translations, {"Drag the eraser onto a task":"Prevuci spužvu na zadatak da ga premjestiš u završene; možeš i kliknuti spužvu pa zadatak"});
 
 Object.assign(translations, {"Break alarm duration":"Trajanje alarma nakon pauze", "15 seconds":"15 sekundi", "30 seconds":"30 sekundi", "1 minute":"1 minuta", "2 minutes":"2 minute", "5 minutes":"5 minuta", "The alarm repeats until this time expires or you mute it. Learning stays paused.":"Alarm se ponavlja do isteka izabranog trajanja ili dok ga ne utišaš. Učenje ostaje pauzirano."});
+
+Object.assign(translations, {"Floating timer":"Plutajući tajmer"});
+
+Object.assign(translations, {"Show compact timer above other windows":"Prikaži mali tajmer iznad drugih prozora", "Drag to move. Green means studying, yellow means paused. Closing it never stops your study session.":"Prevuci da pomjeriš. Zeleno je učenje, žuto je pauza. Zatvaranje tajmera ne zaustavlja učenje."});
+
+Object.assign(translations, {"Shown outside Ajde during a session. This choice is saved. Close hides it until the next session.":"Prikazuje se tokom sesije kada radiš izvan Ajde. Izbor se pamti. × ga sakrije do sljedeće sesije."});

@@ -29,7 +29,7 @@
 .board-task-content{flex:1}.board-erase{flex-shrink:0;display:flex;align-items:center;justify-content:center;padding:7px;background:transparent!important;color:#d9d7b5!important;border:1px solid transparent;border-radius:6px;opacity:.7}.board-erase:hover,.board-erase:focus-visible{opacity:1;background:#ffffff15!important;border-color:#dad6ab66}.board-erase svg{pointer-events:none}
 
 /* Keep the board compact; long lists scroll independently. */
-.chalkboard .board-task-list{max-height:420px;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin;scrollbar-color:#a6b99b66 transparent;padding-right:6px;scrollbar-gutter:stable}
+.chalkboard .board-task-list{max-height:420px;overflow-y:auto;overscroll-behavior-y:auto;scrollbar-width:thin;scrollbar-color:#a6b99b66 transparent;padding-right:6px;scrollbar-gutter:stable}
 .chalkboard .board-task{min-height:56px;box-sizing:border-box}
 .board-completed-list{max-height:240px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#a6b99b66 transparent}
 .board-task-list::-webkit-scrollbar,.board-completed-list::-webkit-scrollbar{width:5px}
@@ -49,3 +49,7 @@
 .board-edit{background:transparent!important;color:#e8dfb5!important;padding:5px 9px;font-size:20px;flex-shrink:0;opacity:.75}.board-edit:hover,.board-edit:focus-visible{opacity:1;background:#ffffff15!important}.board-task-edit{flex-wrap:wrap}.board-task-edit textarea{width:100%;margin:0;background:#163a2e;color:#f0f1d9;border:1px solid #d8c78e;padding:10px}.board-task-edit>div{display:flex;gap:8px}.board-task-edit button{padding:7px 12px;font-size:12px}
 
 .alarm-duration-field{margin:16px 0}.alarm-duration-field>span{display:block;font-size:13px;margin-bottom:7px}
+
+.study-mode #active .floating-timer-toggle{margin:18px auto 0;min-width:0;padding:9px 14px;font-size:12px;display:block}.floating-timer-toggle[aria-pressed=true]{outline:2px solid #93b59d;outline-offset:2px}
+
+.floating-timer-option{display:flex;align-items:center;gap:12px;cursor:pointer}.floating-timer-option input{width:18px;height:18px;margin:0;flex-shrink:0;accent-color:#43775e}.floating-timer-option span{font-size:14px;line-height:1.6}

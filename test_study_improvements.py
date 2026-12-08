@@ -244,6 +244,14 @@ class HomeTaskTests(unittest.TestCase):
         self.assertEqual(ids,[first,second])
         self.assertEqual(self.client.patch(f'/api/home-tasks/{first}',json={'body':' '}).status_code,400)
 
+    def test_floating_timer_preference_is_saved_independently(self):
+        for enabled in (True,False,True):
+            self.assertEqual(self.client.patch('/api/settings',json={'floating_timer_enabled':enabled}).status_code,200)
+            self.client.patch('/api/settings',json={'theme':'dark'})
+            self.assertEqual(bool(self.client.get('/api/state').json['settings']['floating_timer_enabled']),enabled)
+            self.assertEqual(bool(self.client.get('/api/export').json['settings']['floating_timer_enabled']),enabled)
+        self.assertEqual(self.client.patch('/api/settings',json={'floating_timer_enabled':'true'}).status_code,400)
+
     def test_alarm_duration_settings_round_trip_and_validation(self):
         for seconds in (15,30,60,120,300):
             self.assertEqual(self.client.patch('/api/settings',json={'alarm_seconds':seconds}).status_code,200)

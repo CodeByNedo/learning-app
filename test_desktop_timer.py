@@ -72,5 +72,62 @@ class BreakAlarmTests(unittest.TestCase):
         self.assertEqual(BreakAlarm(MagicMock(), None).seconds, 60)
 
 
+class FloatingTimerTests(unittest.TestCase):
+    def test_display_uses_shared_timer_and_break_countdown(self):
+        from floating_timer import display_state
+        state = {'subjects':[{'id':1,'name':'Networks','abbreviation':'NET'}],
+            'timer':{'subject_id':1,'segment_at':123,'seconds':3700,'break_remaining_seconds':None}}
+        view = display_state(state)
+        self.assertEqual(view['clock'],'01:01:40')
+        self.assertEqual(view['code'],'NET')
+        self.assertFalse(view['paused'])
+        state['timer'].update(segment_at=None,break_remaining_seconds=65)
+        view = display_state(state)
+        self.assertEqual(view['clock'],'00:01:05')
+        self.assertTrue(view['paused'])
+        state['timer']['break_remaining_seconds']=0
+        self.assertEqual(display_state(state)['status'],'Pauza je završena')
+        self.assertFalse(display_state({'timer':None})['active'])
+
+    def test_missing_abbreviation_is_generated_from_subject_name(self):
+        from floating_timer import subject_abbreviation
+        self.assertEqual(subject_abbreviation({'name':'Zaštita i oporavak softverskih sistema'}),'ZOSS')
+        self.assertEqual(subject_abbreviation({'name':'Programiranje'}),'PRO')
+        self.assertEqual(subject_abbreviation({'name':'Upravljanje poslovnim procesima','abbreviation':'UPP'}),'UPP')
+        self.assertEqual(subject_abbreviation({'name':'  Računarske mreže ', 'abbreviation':' '}),'RM')
+        self.assertEqual(subject_abbreviation({'name':''}),'AJDE')
+
+    def test_visibility_follows_app_focus_and_dismissal_for_one_session(self):
+        from floating_timer import should_show_timer
+        timer={'started_at':'first'}
+        self.assertTrue(should_show_timer(timer,False,None))
+        self.assertFalse(should_show_timer(timer,True,None))
+        self.assertFalse(should_show_timer(timer,False,'first'))
+        self.assertTrue(should_show_timer({'started_at':'second'},False,'first'))
+        self.assertFalse(should_show_timer(None,False,None))
+        # A timed break belongs to the same session and follows the same visibility rules.
+        self.assertTrue(should_show_timer(dict(timer,segment_at=None,break_until=100),False,None))
+
+    def test_return_from_mini_timer_maximizes_main_window(self):
+        jobs=queue.Queue()
+        jobs.put(('open-study',None))
+        window=MagicMock()
+        with patch.object(desktop.stop,'is_set',side_effect=[False,True]):
+            desktop.dispatch_ui(window,jobs)
+        window.restore.assert_called_once()
+        window.show.assert_called_once()
+        window.maximize.assert_called_once()
+        window.evaluate_js.assert_called_once()
+
+    def test_toggle_closes_only_floating_process(self):
+        api = desktop.DesktopAPI()
+        api._floating = MagicMock()
+        api._floating.poll.return_value = None
+        with patch.object(desktop.study.app, 'test_client') as client:
+            self.assertFalse(api.toggle_floating_timer())
+            client.assert_not_called()
+        self.assertIsNone(api._floating)
+
+
 if __name__ == '__main__':
     unittest.main()

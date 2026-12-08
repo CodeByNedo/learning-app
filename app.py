@@ -97,6 +97,8 @@ with db() as connection:
     connection.execute('CREATE INDEX IF NOT EXISTS notes_folder ON notes(folder_id)')
     if 'theme' not in {row['name'] for row in connection.execute('PRAGMA table_info(settings)')}:
         connection.execute("ALTER TABLE settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'light'")
+    if 'floating_timer_enabled' not in {row['name'] for row in connection.execute('PRAGMA table_info(settings)')}:
+        connection.execute('ALTER TABLE settings ADD COLUMN floating_timer_enabled INTEGER NOT NULL DEFAULT 0')
     if 'alarm_seconds' not in {row['name'] for row in connection.execute('PRAGMA table_info(settings)')}:
         connection.execute('ALTER TABLE settings ADD COLUMN alarm_seconds INTEGER NOT NULL DEFAULT 60')
     if 'break_minutes' not in {row['name'] for row in connection.execute('PRAGMA table_info(settings)')}:
@@ -204,7 +206,7 @@ def state():
                        scheduled_subject_ids=[r['subject_id'] for r in connection.execute('SELECT DISTINCT e.subject_id FROM schedule_entries e JOIN schedules s ON s.id=e.schedule_id WHERE s.is_active=1')],
                        sessions=[dict(r) for r in connection.execute('SELECT * FROM sessions ORDER BY started_at DESC')],
                        timer=timer_state(connection),
-                       settings=dict(connection.execute('SELECT checkpoint_minutes, theme, break_minutes, alarm_seconds FROM settings WHERE id=1').fetchone()))
+                       settings=dict(connection.execute('SELECT checkpoint_minutes, theme, break_minutes, alarm_seconds, floating_timer_enabled FROM settings WHERE id=1').fetchone()))
 
 
 @app.post('/api/subjects')
@@ -381,6 +383,9 @@ def save_settings():
         current = connection.execute('SELECT * FROM settings WHERE id=1').fetchone()
         minutes = data.get('checkpoint_minutes', current['checkpoint_minutes'])
         theme = data.get('theme', current['theme'])
+        floating_enabled = data.get('floating_timer_enabled', bool(current['floating_timer_enabled']))
+        if type(floating_enabled) is not bool:
+            return jsonify(error='Choose whether the floating timer is enabled.'), 400
         alarm_seconds = data.get('alarm_seconds', current['alarm_seconds'])
         if type(alarm_seconds) is not int or alarm_seconds not in (15, 30, 60, 120, 300):
             return jsonify(error='Choose an alarm duration of 15, 30, 60, 120 or 300 seconds.'), 400
@@ -398,7 +403,7 @@ def save_settings():
             close_segment(connection, timer, seconds)
             connection.execute('UPDATE timer SET elapsed_seconds=?,segment_at=?,next_checkpoint_seconds=?', (seconds, now() if timer['segment_at'] is not None else None, target))
             record_timer_event(connection, dict(timer, elapsed_seconds=seconds), 'interval_changed', 'settings')
-        connection.execute('UPDATE settings SET checkpoint_minutes=?,theme=?,break_minutes=?,alarm_seconds=? WHERE id=1', (minutes, theme, break_minutes, alarm_seconds))
+        connection.execute('UPDATE settings SET checkpoint_minutes=?,theme=?,break_minutes=?,alarm_seconds=?,floating_timer_enabled=? WHERE id=1', (minutes, theme, break_minutes, alarm_seconds, int(floating_enabled)))
     return jsonify(ok=True)
 
 
@@ -422,7 +427,7 @@ def export_data():
                            practice_questions=[dict(r) for r in connection.execute('SELECT * FROM practice_questions')],
                            practice_attempts=[dict(r) for r in connection.execute('SELECT * FROM practice_attempts')],
                            timer=timer_state(connection),
-                           settings=dict(connection.execute('SELECT checkpoint_minutes, theme, break_minutes, alarm_seconds FROM settings').fetchone()))
+                           settings=dict(connection.execute('SELECT checkpoint_minutes, theme, break_minutes, alarm_seconds, floating_timer_enabled FROM settings').fetchone()))
     response.headers['Content-Disposition'] = 'attachment; filename=ajde-backup.json'
     return response
 

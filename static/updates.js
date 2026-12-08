@@ -14,7 +14,7 @@ function showUpdateBanner(){
  $('#app-update-banner')?.remove();const release=appUpdates.result?.available;
  if(!release||appUpdates.dismissed)return;
  const header=document.querySelector('.sticky-header');if(!header)return;
- header.insertAdjacentHTML('afterend',`<aside id="app-update-banner"><div><strong>${t('New version available')} · ${escapeHtml(release.version)}</strong><span>${t('A stable update is ready to install.')}</span></div><a class="button-link" href="${escapeHtml(release.download_url)}" target="_blank" rel="noopener">${t('Download update')}</a><button type="button" class="secondary" id="dismiss-app-update">${t('Later')}</button></aside>`);
+ header.insertAdjacentHTML('afterend',`<aside id="app-update-banner" role="status" aria-live="polite"><div class="update-banner-copy"><strong>${t('New version available')} · ${escapeHtml(release.version)}</strong><span>${t('Close Ajde before running the installer. Your local data stays saved.')}</span></div><a class="button-link" href="${escapeHtml(release.download_url)}" target="_blank" rel="noopener">${t('Download update')}</a><button type="button" class="secondary" id="dismiss-app-update">${t('Later')}</button><details class="update-banner-notes"><summary>${t('What changed?')}</summary><p class="release-notes">${escapeHtml(release.notes)}</p></details></aside>`);
  $('#dismiss-app-update').onclick=()=>{appUpdates.dismissed=true;$('#app-update-banner').remove();};
 }
 async function checkAppUpdates(manual=false){
@@ -25,3 +25,5 @@ async function checkAppUpdates(manual=false){
  finally{appUpdates.busy=false;if(typeof currentPage==='function'&&currentPage()==='settings'){$('#page-settings .update-settings')?.remove();renderUpdateSettings();}}
 }
 setTimeout(()=>checkAppUpdates(),1500);
+
+setInterval(()=>checkAppUpdates(),30*60*1000);

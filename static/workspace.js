@@ -87,6 +87,13 @@ function renderHistory() {
 
 function renderSettings() {
  $('#page-settings').innerHTML = `<div class="settings-layout"><section class="panel"><h2>${t('Timer checkpoint')}</h2><p class="muted">${t('Automatically pause after the selected interval. Resume when you are ready.')}</p><form id="checkpoint-form"><label>${t('Timer checkpoint')}<input id="checkpoint" type="number" min="0" max="525600" step="1" required value="${state.settings.checkpoint_minutes}"></label><p class="muted">${t('Enter minutes. Default: 45. Use 0 to turn off automatic pauses.')}</p><label>${t('Break duration (minutes)')}<input id="break-duration" type="number" min="1" max="1440" step="1" required value="${state.settings.break_minutes}"></label><p class="muted">${t('The break counts down. Study resumes only when you choose Continue.')}</p><div class="alarm-duration-field"><span id="alarm-duration-label">${t('Break alarm duration')}</span><select id="alarm-duration" aria-labelledby="alarm-duration-label">${[[15,'15 seconds'],[30,'30 seconds'],[60,'1 minute'],[120,'2 minutes'],[300,'5 minutes']].map(([value,label])=>`<option value="${value}" ${state.settings.alarm_seconds===value?'selected':''}>${t(label)}</option>`).join('')}</select></div><p class="muted">${t('The alarm repeats until this time expires or you mute it. Learning stays paused.')}</p><button>${t('Save changes')}</button></form><p class="muted">${t('Active study intervals are split across local calendar days. Older sessions without intervals keep their original date.')}</p></section><section class="panel"><h2>${t('Local data')}</h2><p class="muted">${t('Your data is stored on this computer. Download a backup before moving it.')}</p><a class="button-link" href="/api/export" download>${t('Download backup')}</a><p class="muted">${t('Download a JSON copy of your subjects, sessions and settings.')}</p><p class="muted">${t('Archive keeps all your study history.')}</p></section></div>`;
+ if(window.pywebview?.api?.toggle_floating_timer){
+  const panel=document.createElement('section');panel.className='panel floating-timer-settings';
+  panel.innerHTML=`<h2>${t('Floating timer')}</h2><label class="floating-timer-option"><input id="floating-timer-enabled" type="checkbox" ${state.settings.floating_timer_enabled?'checked':''}><span>${t('Show compact timer above other windows')}</span></label><p class="muted">${t('Shown outside Ajde during a session. This choice is saved. Close hides it until the next session.')}</p>`;
+  $('#page-settings .settings-layout').append(panel);
+  const checkbox=panel.querySelector('input');
+  checkbox.onchange=async()=>{checkbox.disabled=true;try{await api('settings','PATCH',{floating_timer_enabled:checkbox.checked});state.settings.floating_timer_enabled=checkbox.checked;}catch(error){checkbox.checked=!checkbox.checked;toast(error.message);}finally{checkbox.disabled=false;}};
+ }
  if(typeof renderUpdateSettings==='function')renderUpdateSettings();
  $('#checkpoint-form').onsubmit = async event => {event.preventDefault();const input=$('#checkpoint');if(!input.reportValidity()||!$('#break-duration').reportValidity())return;try {await api('settings','PATCH',{checkpoint_minutes:Number(input.value),break_minutes:Number($('#break-duration').value),alarm_seconds:Number($('#alarm-duration').value)});await refresh();toast(t('Settings saved.'));}catch(error){toast(error.message);}};
 }
@@ -149,7 +156,7 @@ function renderStudy() {
  }
  const subject = state.subjects.find(item => item.id === state.timer.subject_id);
  if (!finishingStudy) {
-  active.querySelectorAll('.focus-back, .focus-caption, .focus-checkpoint, .study-todo').forEach(element=>element.remove());
+  active.querySelectorAll('.focus-back, .focus-caption, .focus-checkpoint, .study-todo, .floating-timer-toggle').forEach(element=>element.remove());
   active.insertAdjacentHTML('afterbegin', `<a class="focus-back text-link" href="#home">← ${t('Back to overview')}</a>`);
   if((state.board_tasks||[]).some(task=>task.subject_id===subject.id&&!task.completed))active.insertAdjacentHTML('afterbegin',studyBoardTasksHTML(subject));
   if(typeof bindBoardCheckboxes==='function')bindBoardCheckboxes();

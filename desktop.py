@@ -23,6 +23,54 @@ native_preferences = {'language': 'sr'}
 class DesktopAPI:
     def __init__(self):
         self._window = None
+        self._floating = None
+        self._floating_lock = threading.Lock()
+        self._url = None
+        self._jobs = None
+        self._main_hwnd = 0
+
+    def floating_timer_status(self):
+        return bool(self._floating and self._floating.poll() is None)
+
+    def close_floating_timer(self):
+        with self._floating_lock:
+            if self.floating_timer_status():
+                self._floating.terminate()
+                self._floating.wait(timeout=3)
+            self._floating = None
+
+    def toggle_floating_timer(self):
+        with self._floating_lock:
+            if self.floating_timer_status():
+                self._floating.terminate()
+                self._floating.wait(timeout=3)
+                self._floating = None
+                return False
+            payload = json.dumps({'url': self._url, 'language': native_preferences['language'], 'parent_hwnd': self._main_hwnd})
+            command = ([sys.executable, '--floating-timer', payload] if getattr(sys, 'frozen', False)
+                else [sys.executable, str(ROOT / 'floating_timer.py'), payload])
+            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                text=True, encoding='utf-8', creationflags=subprocess.CREATE_NO_WINDOW)
+            self._floating = process
+            def listen():
+                for line in process.stdout:
+                    if line.strip() == 'open':
+                        self._jobs.put(('open-study', None))
+                process.stdout.close()
+            threading.Thread(target=listen, daemon=True).start()
+            return True
+
+    def manage_floating_timer(self):
+        while not stop.wait(.5):
+            try:
+                with study.db() as connection:
+                    enabled = bool(connection.execute('SELECT floating_timer_enabled FROM settings WHERE id=1').fetchone()[0])
+                if enabled and not self.floating_timer_status():
+                    self.toggle_floating_timer()
+                elif not enabled and self.floating_timer_status():
+                    self.close_floating_timer()
+            except Exception:
+                logger.exception('Floating timer lifecycle error')
 
     def set_language(self, language):
         native_preferences['language'] = 'en' if language == 'en' else 'sr'
@@ -118,6 +166,11 @@ def dispatch_ui(window, jobs):
         except queue.Empty:
             continue
         try:
+            if isinstance(job, tuple) and job[0] == 'open-study':
+                window.restore()
+                window.show()
+                window.maximize()
+                window.evaluate_js("location.hash='study';refresh();")
             if isinstance(job, tuple) and job[0] == 'finish':
                 window.restore()
                 window.show()
@@ -160,19 +213,25 @@ def main():
                                    background_color='#f6f7f2')
     desktop_api._window = window
     worker = None
+    floating_worker = None
     ui_jobs = queue.Queue()
+    desktop_api._url = url
+    desktop_api._jobs = ui_jobs
 
     def loaded():
-        nonlocal worker
+        nonlocal worker, floating_worker
         if worker is None:
             try:
                 from windows_taskbar import configure_window
-                configure_window(window.native.Handle.ToInt64(), ROOT)
+                desktop_api._main_hwnd = window.native.Handle.ToInt64()
+                configure_window(desktop_api._main_hwnd, ROOT)
             except Exception:
                 logger.exception('Could not configure taskbar pin metadata')
             worker = threading.Thread(target=monitor, args=(ui_jobs,), daemon=True)
             worker.start()
             threading.Thread(target=dispatch_ui, args=(window, ui_jobs), daemon=True).start()
+            floating_worker = threading.Thread(target=desktop_api.manage_floating_timer, daemon=True)
+            floating_worker.start()
 
     window.events.loaded += loaded
     try:
@@ -180,6 +239,9 @@ def main():
                       icon=str(ROOT / 'assets' / 'ajde.ico'))
     finally:
         stop.set()
+        if floating_worker:
+            floating_worker.join(timeout=5)
+        desktop_api.close_floating_timer()
         if worker:
             worker.join(timeout=5)
         with study.app.test_client() as client:

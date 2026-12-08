@@ -26,6 +26,17 @@ class UpdateTests(unittest.TestCase):
         release['assets'][0]['browser_download_url']='https://example.com/malware.exe'
         self.assertIsNone(updates.release_update(release))
 
+    def test_installed_020_recognizes_published_021_installer(self):
+        release=self.release()
+        release['tag_name']='v0.2.1'
+        release['assets'][0]['name']='Ajde-Setup-0.2.1.exe'
+        release['assets'][0]['browser_download_url']='https://github.com/CodeByNedo/learning-app/releases/download/v0.2.1/Ajde-Setup-0.2.1.exe'
+        with patch.object(updates,'APP_VERSION','0.2.0'):
+            self.assertEqual(updates.release_update(release)['version'],'0.2.1')
+            self.assertIsNone(updates.release_update(dict(release,draft=True)))
+        with patch.object(updates,'APP_VERSION','0.2.1'):
+            self.assertIsNone(updates.release_update(release))
+
     def test_offline_and_no_release_do_not_break_app(self):
         with patch('updates.urllib.request.urlopen',side_effect=OSError('offline')):
             self.assertEqual(updates.check_updates()['status'],'unavailable')

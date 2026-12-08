@@ -3,7 +3,7 @@ import sys
 
 
 if __name__ == '__main__':
-    if '--checkpoint-popup' in sys.argv or '--ipc-smoke' in sys.argv:
+    if '--checkpoint-popup' in sys.argv or '--ipc-smoke' in sys.argv or '--floating-timer' in sys.argv:
         if getattr(sys,'frozen',False):
             import ctypes, msvcrt, os
             kernel=ctypes.windll.kernel32
@@ -12,8 +12,13 @@ if __name__ == '__main__':
         if '--ipc-smoke' in sys.argv:
             print('resume',flush=True)
             sys.exit(0)
-        sys.argv = [sys.argv[0], sys.argv[sys.argv.index('--checkpoint-popup') + 1]]
-        from checkpoint_popup import main
+        floating = '--floating-timer' in sys.argv
+        flag = '--floating-timer' if floating else '--checkpoint-popup'
+        sys.argv = [sys.argv[0], sys.argv[sys.argv.index(flag) + 1]]
+        if floating:
+            from floating_timer import main
+        else:
+            from checkpoint_popup import main
         main()
     elif '--smoke-test' in sys.argv:
         import json

@@ -4,13 +4,15 @@ A local study app for tracking time, organizing subject notes, and keeping a wee
 
 The interface defaults to Serbian (Latin), with an English option, light/dark themes, and a Windows desktop edition. No account is required. New installations start empty: add your own subjects and schedules.
 
+See [Changelog](CHANGELOG.md) for version history and [Windows updates](docs/updates.md) for the update workflow.
+
 ## Installable Windows version
 
 Download the Windows ZIP from a published GitHub Release, extract it, and run `Ajde-Setup-<version>.exe`. **Only that installer EXE is needed in the ZIP.** It contains all program files and Python. Setup adds the application and optional desktop shortcut for the current user, without requiring administrator rights. Requires Windows 10/11 x64. The Microsoft WebView2 bootstrapper is included; if the runtime is missing, internet access is needed to install it from Microsoft.
 
 Installed data is stored in `%LOCALAPPDATA%\Ajde\data`, independently of the installation folder. New users start empty. Updates and uninstallation retain that folder. Before a different application version first opens an existing database, a SQLite backup is saved under `data\backups`. Source-based development continues using `instance/`; installing does not automatically copy your development data. The installed AI configuration is `%LOCALAPPDATA%\Ajde\data\.env`.
 
-The app checks GitHub Releases once at startup and provides **Settings → Application updates** for a manual check (responses cached for 60 seconds). A banner offers a newer **published stable release** only when it has a matching `Ajde-Setup-X.Y.Z.exe` asset. Ordinary commits, tags without releases, drafts and prereleases are ignored. Checks can fail offline without blocking the app. Downloads are opened only when requested; close Ajde and run the installer yourself. Nothing installs silently in the background.
+The app checks GitHub Releases at startup and every 30 minutes and provides **Settings → Application updates** for a manual check (responses cached for 60 seconds). A banner offers a newer **published stable release** only when it has a matching `Ajde-Setup-X.Y.Z.exe` asset. Ordinary commits, tags without releases, drafts and prereleases are ignored. Checks can fail offline without blocking the app. Downloads are opened only when requested; close Ajde and run the installer yourself. Nothing installs silently in the background.
 
 ### Build and control releases
 
@@ -77,7 +79,7 @@ To back up or move your data, **close the desktop app and stop any browser serve
 
 Settings also offers JSON export for inspection and portability; JSON import is not implemented. Theme, language, and clock-format preferences are stored in the browser/WebView profile.
 
-This is a local single-user app, not a hosted service. It has no login or separate user accounts. Study time records effort, not mastery. Session totals belong to the day the session started; overnight sessions are not split across dates.
+This is a local single-user app, not a hosted service. It has no login or separate user accounts. Study time records effort, not mastery. New sessions split active time across local calendar days while retaining one history entry; older sessions without recorded intervals retain their original date.
 
 ## Development
 
@@ -98,7 +100,9 @@ The first snapshot is tagged **v0.1.0**. Commits retain the source history; tags
 
 Use **Study** in the header (or **Alt+S**) to search subjects and start a session. If a timer already exists, this opens the current session. The home chart includes every subject in the default timetable, including zero-study subjects, and uses bars to compare all-time saved study time, independently of the selected activity week.
 
-Notes have a separate **TODO** field: write multiple tasks, one per line. Only the most recently changed TODO for that subject appears on the study screen. Ordinary note changes do not replace it. Clearing the latest TODO hides it without bringing back older tasks. Finishing a study session consumes previously assigned tasks: if you leave the final TODO blank, they will not appear next session. Historical note contents are preserved. During a pause, use Notes to edit the current subject TODO; there is no separate pause-only TODO editor. The session finish screen also offers separate note and TODO fields. Existing `TODO:` blocks in notes are recognized during migration; a blank line ends the block.
+The home **task board** combines manual tasks (without a subject tag) and optional TODO lines entered after studying (automatically linked to that subject). Notes keep their ordinary content separately. Existing outstanding note TODOs are migrated to the board once without deleting historical notes. Each task remains until checked or moved to completed with the draggable sponge. Inline editing is available; the last 10 completed tasks are kept, newest completion first, and can be restored by unchecking. Long lists scroll within the board and then continue through the page.
+
+In Windows mode, **Settings → Floating timer** enables a compact always-on-top timer. The choice is saved. It appears outside the main app during an active session or break, hides while Ajde is focused, and disappears after the session. Closing it hides it until the next session; returning through its arrow maximizes Ajde. Existing native alerts remain independent. Settings also controls end-of-break alarm duration (15/30/60/120/300 seconds; default 60); mute stops sound without resuming study.
 
 Root-level notes stay in **Global notes** below the folder tree even while viewing a folder. A paused timer has a distinct banner color and a **View break** link.
 
@@ -116,10 +120,6 @@ Limits: 10 PDFs / 20 MB per upload, 300 pages per PDF, 1–10 questions per roun
 
 Original PDFs are saved in SQLite, so a stopped-app database backup includes them. JSON export contains the extracted source text and practice records, but not original PDF bytes; it is not a full backup. Automated AI tests use mocked service responses; a real generation/assessment needs a configured API key and has not been verified in this workspace.
 
-The home screen also shows **Where you left off**: active subjects with current TODO tasks, ordered by most recent study. Each card opens notes or starts the subject timer. Subjects without tasks are omitted; if none have tasks, a compact empty message is shown. These are current tasks even when browsing an older activity week.
-
 Calendar comments belong to exact dates and are shared across timetable views. Use **Comment** to choose any date, or the comment icon beside a date in the week header. Multiple comments appear in a separate row above the time grid; click a comment to edit, move to another date, or delete with confirmation. They never recur weekly. Weekend comments are visible with **Show weekend**. Comments are included in SQLite backups and JSON export.
-
-The home page has an independent **My tasks** checklist. Add personal tasks with Enter or Add; tasks persist until checked, regardless of study sessions or subject notes. Completed tasks can be expanded and unchecked to restore them. These tasks are saved in SQLite and included in JSON export.
 
 Active intervals for new sessions are recorded across pause/resume, automatic checkpoints and settings changes. Daily and weekly charts split saved intervals at local midnight, excluding pauses, while history retains one session and its total. Legacy sessions without interval records retain their original date. Manual sessions are treated as continuous from their entered start time. Duration corrections shorten intervals from the end or extend the last interval. Statistics update after a session is finished.
