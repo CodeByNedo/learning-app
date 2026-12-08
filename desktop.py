@@ -67,6 +67,7 @@ def monitor(ui_jobs):
             try:
                 with study.db() as connection:
                     timer = study.timer_state(connection)
+                    alarm_settings = connection.execute('SELECT alarm_seconds FROM settings WHERE id=1').fetchone()
                     subject = connection.execute('SELECT name FROM subjects WHERE id=?', (timer['subject_id'],)).fetchone() if timer else None
                 key = notification_key(timer)
                 if popup and key != popup_key:
@@ -94,7 +95,7 @@ def monitor(ui_jobs):
                         logger.warning('Unknown timer alert action: %s', action)
                 if key and key != acknowledged and not popup:
                     popup_key = key
-                    payload = {'subject': subject['name'], 'language': native_preferences['language'], 'kind': key[0]}
+                    payload = {'subject': subject['name'], 'language': native_preferences['language'], 'kind': key[0], 'alarm_seconds': alarm_settings['alarm_seconds']}
                     popup = subprocess.Popen(
                         ([sys.executable, '--checkpoint-popup', json.dumps(payload)] if getattr(sys,'frozen',False) else [sys.executable, str(ROOT / 'checkpoint_popup.py'), json.dumps(payload)]),
                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8',

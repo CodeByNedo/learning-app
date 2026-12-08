@@ -65,12 +65,19 @@ class ImprovementsTests(unittest.TestCase):
         self.client.post('/api/timer/start', json={'subject_id': self.subject})
         result = self.client.post('/api/timer/finish', json={'session_note': '', 'todo': 'Review TCP\nSolve five questions'})
         self.assertEqual(result.status_code, 200, result.json)
-        self.assertEqual(self.subject_state()['latest_todo'], 'Review TCP\nSolve five questions')
+        tasks = [task for task in self.client.get('/api/state').json['board_tasks'] if task['subject_id'] == self.subject]
+        self.assertEqual({task['body'] for task in tasks}, {'Review TCP', 'Solve five questions'})
         self.client.post('/api/timer/start', json={'subject_id': self.subject})
         state = self.client.get('/api/state').json
         self.assertEqual(state['timer']['subject_id'], self.subject)
         notes = self.client.get(f'/api/subjects/{self.subject}/notes').json['notes']
-        self.assertEqual(notes[0]['title'], 'TODO')
+        self.assertEqual(notes, [])
+        self.client.post('/api/timer/finish', json={'todo': ''})
+        remaining = [task for task in self.client.get('/api/state').json['board_tasks'] if task['subject_id'] == self.subject]
+        self.assertEqual(len(remaining), 2)
+        self.assertTrue(all(not task['completed'] for task in remaining))
+        self.client.patch(f"/api/home-tasks/{remaining[0]['id']}", json={'completed': True})
+        self.assertEqual(sum(not task['completed'] for task in self.client.get('/api/state').json['board_tasks'] if task['subject_id'] == self.subject), 1)
 
     def test_blank_wrapup_consumes_previous_tasks_without_deleting_notes(self):
         old = self.note('Previously assigned task')
@@ -95,7 +102,8 @@ class ImprovementsTests(unittest.TestCase):
         self.client.post('/api/timer/resume', json={})
         self.assertEqual(self.client.get('/api/state').json['timer']['todo_draft'], 'Task one\nTask two')
         self.client.post('/api/timer/finish', json={})
-        self.assertEqual(self.subject_state()['latest_todo'], 'Task one\nTask two')
+        tasks = [task for task in self.client.get('/api/state').json['board_tasks'] if task['subject_id'] == self.subject]
+        self.assertEqual({task['body'] for task in tasks}, {'Task one', 'Task two'})
 
     def test_explicit_empty_finish_clears_pause_draft_and_old_tasks(self):
         self.note('Old task')
@@ -210,6 +218,49 @@ class HomeTaskTests(unittest.TestCase):
         subject=next(row for row in self.client.get('/api/state').json['subjects'] if row['id']==self.subject)
         self.assertEqual(subject['latest_todo'],'Separate note task')
         self.assertEqual(self.client.patch('/api/home-tasks/99999999',json={'completed':True}).status_code,404)
+
+    def test_completed_retention_uses_completion_order_and_preserves_pending(self):
+        with app.db() as connection:
+            connection.execute('DELETE FROM home_tasks')
+        tasks=[self.client.post('/api/home-tasks',json={'body':f'Task {i}'}).json['task']['id'] for i in range(13)]
+        # Complete in reverse creation order: oldest completion must be removed.
+        for task_id in reversed(tasks[:12]):
+            self.assertEqual(self.client.patch(f'/api/home-tasks/{task_id}',json={'completed':True}).status_code,200)
+        remaining=self.client.get('/api/home-tasks').json['tasks']
+        self.assertEqual(len(remaining),11)
+        self.assertEqual({row['id'] for row in remaining if row['completed']},set(tasks[:10]))
+        self.assertEqual([row['id'] for row in remaining if not row['completed']],[tasks[12]])
+
+    def test_edit_preserves_completion_and_finished_tasks_sort_by_completion(self):
+        first=self.client.post('/api/home-tasks',json={'body':'First'}).json['task']['id']
+        second=self.client.post('/api/home-tasks',json={'body':'Second'}).json['task']['id']
+        self.client.patch(f'/api/home-tasks/{second}',json={'completed':True})
+        finished=self.client.patch(f'/api/home-tasks/{first}',json={'completed':True}).json['task']
+        edited=self.client.patch(f'/api/home-tasks/{first}',json={'body':'First updated'}).json['task']
+        self.assertEqual(edited['body'],'First updated')
+        self.assertEqual(edited['completed_at'],finished['completed_at'])
+        self.assertEqual(edited['completed'],1)
+        ids=[row['id'] for row in self.client.get('/api/state').json['board_tasks'] if row['id'] in (first,second)]
+        self.assertEqual(ids,[first,second])
+        self.assertEqual(self.client.patch(f'/api/home-tasks/{first}',json={'body':' '}).status_code,400)
+
+    def test_alarm_duration_settings_round_trip_and_validation(self):
+        for seconds in (15,30,60,120,300):
+            self.assertEqual(self.client.patch('/api/settings',json={'alarm_seconds':seconds}).status_code,200)
+            self.assertEqual(self.client.get('/api/state').json['settings']['alarm_seconds'],seconds)
+        for invalid in (0,-1,61,True,'60'):
+            self.assertEqual(self.client.patch('/api/settings',json={'alarm_seconds':invalid}).status_code,400)
+        self.client.patch('/api/settings',json={'theme':'dark'})
+        self.assertEqual(self.client.get('/api/state').json['settings']['alarm_seconds'],300)
+
+    def test_eraser_deletes_only_selected_task(self):
+        first=self.client.post('/api/home-tasks',json={'body':'Erase me'}).json['task']['id']
+        second=self.client.post('/api/home-tasks',json={'body':'Keep me'}).json['task']['id']
+        self.assertEqual(self.client.delete(f'/api/home-tasks/{first}').status_code,200)
+        ids={row['id'] for row in self.client.get('/api/home-tasks').json['tasks']}
+        self.assertNotIn(first,ids)
+        self.assertIn(second,ids)
+        self.assertEqual(self.client.delete(f'/api/home-tasks/{first}').status_code,404)
 
 
 class SessionIntervalTests(unittest.TestCase):

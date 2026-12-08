@@ -1,4 +1,5 @@
 """Native, topmost checkpoint dialog. Kept separate from the WebView GUI loop."""
+import ctypes
 import json
 import math
 import struct
@@ -29,14 +30,44 @@ def play_chime():
     winsound.PlaySound(str(path), winsound.SND_FILENAME)
 
 
+class BreakAlarm:
+    """Windows media playback stays independent of the suspended web renderer."""
+    def __init__(self, root, seconds):
+        self.root = root
+        self.seconds = seconds if type(seconds) is int and seconds in (15, 30, 60, 120, 300) else 60
+        self.opened = False
+        self.job = None
+
+    def command(self, text):
+        return ctypes.windll.winmm.mciSendStringW(text, None, 0, None)
+
+    def start(self):
+        path = Path(__file__).resolve().parent / 'static' / 'break-alarm.mp3'
+        if self.command(f'open "{path}" type mpegvideo alias ajde_break_alarm') != 0:
+            return
+        self.opened = True
+        self.command('play ajde_break_alarm repeat')
+        self.job = self.root.after(self.seconds * 1000, self.stop)
+
+    def stop(self):
+        if self.job is not None:
+            self.root.after_cancel(self.job)
+            self.job = None
+        if self.opened:
+            self.command('stop ajde_break_alarm')
+            self.command('close ajde_break_alarm')
+            self.opened = False
+
+
 def main():
     payload = json.loads(sys.argv[1])
     english = payload.get('language') == 'en'
     root = tk.Tk()
-    root.title('Ajde. — Study break' if english else 'Ajde. — Vrijeme za pauzu')
+    finished_break = payload.get('kind') == 'break'
+    root.title(('Ajde. — Break finished' if english else 'Ajde. — Pauza je završena') if finished_break else ('Ajde. — Study break' if english else 'Ajde. — Vrijeme za pauzu'))
     root.configure(bg='#f6f7f2')
     root.resizable(False, False)
-    width, height = 490, 290
+    width, height = 530, 330
     root.geometry(f'{width}x{height}+{(root.winfo_screenwidth()-width)//2}+{(root.winfo_screenheight()-height)//2}')
     root.attributes('-topmost', True)
     finished_break = payload.get('kind') == 'break'
@@ -46,7 +77,11 @@ def main():
     message = 'Your timer is paused. What next?' if english else 'Tajmer je pauziran. Kako nastavljamo?'
     tk.Label(root, text=message, font=('Segoe UI', 11), bg='#f6f7f2', fg='#728474').pack(pady=20)
 
+    alarm = BreakAlarm(root, payload.get('alarm_seconds', 60)) if finished_break else None
+
     def choose(action):
+        if alarm:
+            alarm.stop()
         print(action, flush=True)
         root.destroy()
 
@@ -58,11 +93,24 @@ def main():
         tk.Button(buttons, text=text, command=lambda value=action: choose(value),
                   font=('Segoe UI', 11), bg='#295a45', fg='white', relief='flat',
                   padx=18, pady=9, cursor='hand2').pack(side='left', padx=5)
+    if alarm:
+        def mute():
+            alarm.stop()
+            mute_button.configure(text='Muted' if english else 'Utišano', state='disabled')
+        mute_button = tk.Button(root, text='Mute alarm' if english else 'Utišaj alarm', command=mute,
+            font=('Segoe UI', 11), bg='#e5e9df', fg='#243d34', relief='flat', padx=18, pady=7)
+        mute_button.pack(pady=7)
+        root.after(150, alarm.start)
     root.protocol('WM_DELETE_WINDOW', lambda: choose('pause'))
     root.after(100, root.lift)
     # Topmost requests visibility without forcibly stealing keyboard input from a game.
-    threading.Thread(target=play_chime, daemon=True).start()
-    root.mainloop()
+    if not finished_break:
+        threading.Thread(target=play_chime, daemon=True).start()
+    try:
+        root.mainloop()
+    finally:
+        if alarm:
+            alarm.stop()
 
 
 if __name__ == '__main__':

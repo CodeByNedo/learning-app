@@ -65,3 +65,13 @@ Object.assign(translations, {"My tasks": "Moji zadaci", "Add a task…": "Upiši
 Object.assign(translations, {"Active study intervals are split across local calendar days. Older sessions without intervals keep their original date.":"Aktivno učenje dijeli se po datumima. Starije sesije bez zapisanih intervala ostaju na početnom datumu."});
 
 Object.assign(translations, {"Application updates": "Ažuriranja aplikacije", "Version": "Verzija", "Check for updates": "Provjeri ažuriranja", "Check for published stable versions.": "Provjeri da li je objavljena nova stabilna verzija.", "Could not check updates. Try again when online.": "Provjera nije uspjela. Pokušaj kad budeš imao internet.", "New version available": "Dostupna je nova verzija", "You have the latest published version.": "Imaš posljednju objavljenu verziju.", "Download update": "Preuzmi ažuriranje", "Close Ajde before running the installer. Your local data stays saved.": "Zatvori Ajde prije pokretanja instalacije. Tvoji lokalni podaci ostaju sačuvani.", "What changed?": "Šta je novo?", "A stable update is ready to install.": "Nova stabilna verzija je spremna za instalaciju.", "Later": "Kasnije"});
+
+Object.assign(translations, {"Task board": "Tabla zadataka", "For next time": "Za sljedeći put", "Write on the board…": "Upiši zadatak na tablu…", "A clean board. Add a task or leave one after studying.": "Tabla je prazna. Dodaj zadatak ili ga ostavi nakon učenja.", "One task per line. Added to the board with this subject; stays until checked.": "Jedan zadatak po redu. Ide na tablu uz predmet i ostaje dok ga ne otkvačiš."});
+
+Object.assign(translations, {"Erase task":"Obriši spužvom", "Erase this task permanently?":"Trajno obrisati ovaj zadatak?"});
+
+Object.assign(translations, {"After studying":"Nakon učenja", "Open tasks":"Nezavršeni zadaci"});
+
+Object.assign(translations, {"Drag the eraser onto a task":"Prevuci spužvu na zadatak da ga premjestiš u završene; možeš i kliknuti spužvu pa zadatak"});
+
+Object.assign(translations, {"Break alarm duration":"Trajanje alarma nakon pauze", "15 seconds":"15 sekundi", "30 seconds":"30 sekundi", "1 minute":"1 minuta", "2 minutes":"2 minute", "5 minutes":"5 minuta", "The alarm repeats until this time expires or you mute it. Learning stays paused.":"Alarm se ponavlja do isteka izabranog trajanja ili dok ga ne utišaš. Učenje ostaje pauzirano."});

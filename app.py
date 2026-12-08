@@ -1,5 +1,6 @@
 import sqlite3
 import json
+from home_tasks import add_study_tasks, board_tasks
 from session_segments import register_session_segments, close_segment, saved_segments
 import re
 from contextlib import contextmanager
@@ -96,6 +97,8 @@ with db() as connection:
     connection.execute('CREATE INDEX IF NOT EXISTS notes_folder ON notes(folder_id)')
     if 'theme' not in {row['name'] for row in connection.execute('PRAGMA table_info(settings)')}:
         connection.execute("ALTER TABLE settings ADD COLUMN theme TEXT NOT NULL DEFAULT 'light'")
+    if 'alarm_seconds' not in {row['name'] for row in connection.execute('PRAGMA table_info(settings)')}:
+        connection.execute('ALTER TABLE settings ADD COLUMN alarm_seconds INTEGER NOT NULL DEFAULT 60')
     if 'break_minutes' not in {row['name'] for row in connection.execute('PRAGMA table_info(settings)')}:
         connection.execute('ALTER TABLE settings ADD COLUMN break_minutes INTEGER NOT NULL DEFAULT 5')
     timer_columns = {row['name'] for row in connection.execute('PRAGMA table_info(timer)')}
@@ -197,11 +200,11 @@ def index():
 @app.get('/api/state')
 def state():
     with db() as connection:
-        return jsonify(subjects=subjects_with_tasks(connection),
+        return jsonify(board_tasks=board_tasks(connection), subjects=subjects_with_tasks(connection),
                        scheduled_subject_ids=[r['subject_id'] for r in connection.execute('SELECT DISTINCT e.subject_id FROM schedule_entries e JOIN schedules s ON s.id=e.schedule_id WHERE s.is_active=1')],
                        sessions=[dict(r) for r in connection.execute('SELECT * FROM sessions ORDER BY started_at DESC')],
                        timer=timer_state(connection),
-                       settings=dict(connection.execute('SELECT checkpoint_minutes, theme, break_minutes FROM settings WHERE id=1').fetchone()))
+                       settings=dict(connection.execute('SELECT checkpoint_minutes, theme, break_minutes, alarm_seconds FROM settings WHERE id=1').fetchone()))
 
 
 @app.post('/api/subjects')
@@ -328,12 +331,14 @@ def timer_action(action):
                 return jsonify(error='TODO must be at most 10000 characters.'), 400
             connection.execute('UPDATE subjects SET todo_consumed_at=? WHERE id=?',
                                (datetime.now(timezone.utc).isoformat(), current['subject_id']))
-            if session_note.strip() or todo:
+            if todo:
+                add_study_tasks(connection,current['subject_id'],todo,datetime.now(timezone.utc).isoformat())
+            if session_note.strip():
                 folder_id = ensure_subject_note_folder(connection, current['subject_id'])
                 stamp = datetime.now(timezone.utc).isoformat()
                 title = next((line.strip() for line in session_note.splitlines() if line.strip()), 'TODO')[:120]
                 connection.execute('INSERT INTO notes(subject_id,folder_id,title,body,created_at,updated_at,todo,todo_updated_at) VALUES(?,?,?,?,?,?,?,?)',
-                                   (current['subject_id'], folder_id, title, session_note.strip(), stamp, stamp, todo, stamp if todo else None))
+                                   (current['subject_id'], folder_id, title, session_note.strip(), stamp, stamp, '', None))
             if 'next_step' in data:
                 connection.execute('UPDATE subjects SET next_step=? WHERE id=?', (str(data['next_step'])[:1000], current['subject_id']))
             close_segment(connection, current, current['seconds'])
@@ -376,6 +381,9 @@ def save_settings():
         current = connection.execute('SELECT * FROM settings WHERE id=1').fetchone()
         minutes = data.get('checkpoint_minutes', current['checkpoint_minutes'])
         theme = data.get('theme', current['theme'])
+        alarm_seconds = data.get('alarm_seconds', current['alarm_seconds'])
+        if type(alarm_seconds) is not int or alarm_seconds not in (15, 30, 60, 120, 300):
+            return jsonify(error='Choose an alarm duration of 15, 30, 60, 120 or 300 seconds.'), 400
         break_minutes = data.get('break_minutes', current['break_minutes'])
         if type(break_minutes) is not int or not 1 <= break_minutes <= 1440:
             return jsonify(error='Enter a break duration between 1 and 1440 minutes.'), 400
@@ -390,7 +398,7 @@ def save_settings():
             close_segment(connection, timer, seconds)
             connection.execute('UPDATE timer SET elapsed_seconds=?,segment_at=?,next_checkpoint_seconds=?', (seconds, now() if timer['segment_at'] is not None else None, target))
             record_timer_event(connection, dict(timer, elapsed_seconds=seconds), 'interval_changed', 'settings')
-        connection.execute('UPDATE settings SET checkpoint_minutes=?,theme=?,break_minutes=? WHERE id=1', (minutes, theme, break_minutes))
+        connection.execute('UPDATE settings SET checkpoint_minutes=?,theme=?,break_minutes=?,alarm_seconds=? WHERE id=1', (minutes, theme, break_minutes, alarm_seconds))
     return jsonify(ok=True)
 
 
@@ -414,7 +422,7 @@ def export_data():
                            practice_questions=[dict(r) for r in connection.execute('SELECT * FROM practice_questions')],
                            practice_attempts=[dict(r) for r in connection.execute('SELECT * FROM practice_attempts')],
                            timer=timer_state(connection),
-                           settings=dict(connection.execute('SELECT checkpoint_minutes, theme, break_minutes FROM settings').fetchone()))
+                           settings=dict(connection.execute('SELECT checkpoint_minutes, theme, break_minutes, alarm_seconds FROM settings').fetchone()))
     response.headers['Content-Disposition'] = 'attachment; filename=ajde-backup.json'
     return response
 

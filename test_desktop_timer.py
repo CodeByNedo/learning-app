@@ -14,7 +14,7 @@ class NativeClockTests(unittest.TestCase):
         first = dict(base, elapsed_seconds=2700)
         second = dict(base, elapsed_seconds=5400)
         connection = MagicMock()
-        connection.execute.return_value.fetchone.return_value = {'name': 'Test subject'}
+        connection.execute.return_value.fetchone.return_value = {'name': 'Test subject', 'alarm_seconds': 60}
 
         @contextmanager
         def fake_db():
@@ -37,6 +37,7 @@ class NativeClockTests(unittest.TestCase):
                 patch.object(desktop.subprocess, 'Popen', side_effect=popup) as launched:
             desktop.monitor(jobs)
         self.assertEqual(launched.call_count, 2)
+        self.assertIn('alarm_seconds', launched.call_args.args[0][-1])
         self.assertEqual(client.post.call_args.args[0], '/api/timer/resume')
         self.assertEqual(client.post.call_args.kwargs['json']['expected_elapsed_seconds'], 2700)
         self.assertTrue(jobs.empty())
@@ -47,6 +48,28 @@ class NativeClockTests(unittest.TestCase):
         self.assertEqual(desktop.notification_key(timer)[0], 'break')
         timer['break_due'] = 0
         self.assertIsNone(desktop.notification_key(timer))
+
+
+class BreakAlarmTests(unittest.TestCase):
+    def test_alarm_loops_for_selected_duration_and_mute_closes_playback(self):
+        from checkpoint_popup import BreakAlarm
+        root = MagicMock()
+        root.after.return_value = 'alarm-timeout'
+        alarm = BreakAlarm(root, 120)
+        with patch.object(alarm, 'command', return_value=0) as command:
+            alarm.start()
+            root.after.assert_called_once_with(120000, alarm.stop)
+            self.assertIn('play ajde_break_alarm repeat', [call.args[0] for call in command.call_args_list])
+            alarm.stop()
+            root.after_cancel.assert_called_once_with('alarm-timeout')
+            self.assertEqual(command.call_args.args[0], 'close ajde_break_alarm')
+            count = command.call_count
+            alarm.stop()
+            self.assertEqual(command.call_count, count)
+
+    def test_invalid_alarm_duration_defaults_to_one_minute(self):
+        from checkpoint_popup import BreakAlarm
+        self.assertEqual(BreakAlarm(MagicMock(), None).seconds, 60)
 
 
 if __name__ == '__main__':
